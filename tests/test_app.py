@@ -98,6 +98,34 @@ class AppInteractionTests(unittest.TestCase):
         self.qt.processEvents()
         self.station.mini.setFocus()
 
+    def test_codex_credit_reading_fits_card_and_ball_and_preserves_details(self):
+        from providers.codex_provider import parse_rate_limits
+        station = self.station
+        data = {'ordinaryUsageAllowed': False, 'rateLimits': {
+            'primary': {'usedPercent': 100, 'windowDurationMins': 300},
+            'secondary': {'usedPercent': 25, 'windowDurationMins': 10080},
+            'credits': {'hasCredits': True, 'unlimited': False, 'balance': '123456.789'}}}
+        station.receive(0, quota_app.validate_snapshot(parse_rate_limits(data)), '')
+        self.assertIn('75%', station.details_text(0))
+        for language, caption in [('zh-CN', '积分余额'), ('en', 'Credits left')]:
+            station.set_language(language)
+            for shape in ('card', 'ball'):
+                station.set_shape(shape)
+                for scale in (0.8, 1.0, 2.0):
+                    with self.subTest(language=language, shape=shape, scale=scale):
+                        station.set_mini_scale(scale)
+                        self.qt.processEvents()
+                        field = station.mini.value
+                        self.assertEqual(field.text(), '123,456.79')
+                        self.assertGreaterEqual(field.width(), field.fontMetrics().horizontalAdvance(field.text()))
+                        self.assertEqual(station.mini.unit.text(), caption)
+                        self.assertEqual(station.rows[0][2].text(), caption)
+                        self.assertTrue(station.rows[0][4].isHidden())
+                        self.assertEqual(station.docking.bar.quota_text, '123.5K')
+        data['rateLimits']['credits']['balance'] = '0.002'
+        station.receive(0, parse_rate_limits(data), '')
+        self.assertEqual(station.mini.value.text(), '<0.01')
+
     def test_antigravity_closed_retains_timestamp_and_marks_cached_reading(self):
         station = self.station
         station.sources[3] = {'id': 3, 'name': 'Antigravity', 'origin': '本机直连',

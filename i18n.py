@@ -47,6 +47,7 @@ EN = {
     '剩余额度': 'Remaining quota',
     '剩余余额': 'Balance',
     '剩余积分': 'Points left',
+    '积分余额': 'Credits left',
     '可用额度': 'Available quota',
     '本周剩余': 'Weekly remaining',
     '总额度': 'Total',

@@ -1,23 +1,15 @@
 ## 简体中文
 
-**适配 Antigravity 合并后的 Gemini 周额度。** 官方把 Argon 纳入 Gemini 共用额度后，小站使用与 Codex 相同的单百分比卡片，显示「本周剩余」，不再保留多余的 Argon 空行。
+**Codex 本机直连现在会自动切换到积分余额。** 当套餐额度用尽且还有可用积分时，卡片、悬浮球和侧边条会在下次刷新时显示积分余额。套餐额度恢复后，显示自动切回本周剩余百分比。
 
-- 按官方客户端实际返回的额度分组显示；仍分开计额的账号继续显示两项。
-- 右键菜单新增 **Antigravity → 只显示总额度 / 总额度 + 5 小时**。默认单百分比，也可分两行显示共用周额度和五小时额度，选择会保存。
-- 双行模式仅保留两项额度和百分比，移除重复的「剩余额度」说明。
-- Claude/GPT 和五小时额度保留在详情中，各项独立，不相加。
-- 保留中英文切换和原有刷新频率；关闭客户端后保留上次读数及原时间。
-
-Antigravity 本机直连目前仅支持 Windows。合并额度已在官方桌面版 2.34.0 验证。
+- 详情中仍可查看 5 小时和本周额度，以及各自的重置时间。
+- 卡片和悬浮球会根据数字长度调整字号。大于 0 但不足 0.01 的积分显示为 `<0.01`。
+- 支持 Windows 和 macOS。无需配置，每 5 分钟自动刷新，也可手动刷新。
 
 ## English
 
-**Support Antigravity's shared Gemini weekly quota.** When Argon is included in the Gemini pool, the card uses the same single-percentage layout as Codex, labeled **Weekly remaining**, and removes the obsolete empty Argon row.
+**The native Codex connection now switches to your credit balance automatically.** When you reach a plan limit and have credits available, the card, floating ball and edge bar show your balance on the next refresh. They switch back to the weekly percentage when included usage resumes.
 
-- Follow the pools reported by the official client; accounts with separate quotas keep both readings.
-- Choose **Antigravity → Total only / Total + 5 hours** in the context menu. The default is a single weekly percentage; the optional two-row view shows weekly and five-hour quotas separately. The choice is saved.
-- Keep the two-row view compact by removing the redundant remaining-quota caption.
-- Keep Claude/GPT and five-hour quotas separate in details, without adding percentages together.
-- Preserve both languages, the refresh interval, and the original timestamp for cached readings.
-
-Native Antigravity integration remains Windows-only. The shared pool was verified with official desktop version 2.34.0.
+- The details still show the five-hour and weekly allowances with their reset times.
+- The card and floating ball adjust the text size to fit long balances. Positive credit balances below 0.01 appear as `<0.01`.
+- Available on Windows and macOS with no setup. Quota Station refreshes every five minutes, or you can refresh manually.

@@ -13,7 +13,7 @@ import threading
 import time
 
 from PySide6.QtCore import QObject, QPoint, QRectF, Qt, QTimer, Signal
-from PySide6.QtGui import QActionGroup, QColor, QFont, QFontDatabase, QIcon, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap
+from PySide6.QtGui import QActionGroup, QColor, QFont, QFontDatabase, QFontMetrics, QIcon, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtWidgets import (
     QApplication, QFrame, QGraphicsDropShadowEffect, QHBoxLayout, QLabel,
@@ -79,6 +79,8 @@ def number_text(data):
         return f'{value:,.0f}%'
     if data.get('unit') in ('$', '¥', '€', '£'):
         return f'{data["unit"]}{value:,.2f}'
+    if data.get('unit') == 'Credits' and 0 < value < 0.01:
+        return '<0.01'
     # Keep fractional credits visible while avoiding noisy precision.
     return f'{value:,.2f}'.rstrip('0').rstrip('.') if value % 1 else f'{value:,.0f}'
 
@@ -766,11 +768,21 @@ class Station(QWidget):
         self.mini.setStyleSheet(f'QPushButton{{background:{PAPER};border:1px solid {LINE};border-radius:{radius}px;}} QPushButton:focus{{border-color:#b1c9b8;}}')
         self.mini.name.setText('● ' + name)
         self.mini.name.setStyleSheet(f'color:{color};font-size:{px(12)}px;border:0;background:transparent;')
-        self.mini.value.setText(number_text(data))
+        value_text = number_text(data)
+        self.mini.value.setText(value_text)
         self.mini.value.setVisible(not paired)
         self.mini.weekly.sync(weekly if paired else [], scale, compact=True)
-        value_size = 25 if len(number_text(data)) > 5 else 29
-        self.mini.value.setStyleSheet(f'color:{TEXT};font-size:{px(value_size)}px;font-weight:600;border:0;background:transparent;')
+        value_size = px(25 if len(value_text) > 5 else 29)
+        if len(value_text) >= 7:
+            # Grouping separators and fractional credits can overflow the ball.
+            font = QFont(self.mini.value.font())
+            font.setWeight(QFont.Weight.DemiBold)
+            while value_size > px(12):
+                font.setPixelSize(value_size)
+                if QFontMetrics(font).horizontalAdvance(value_text) <= self.mini.width() - px(24):
+                    break
+                value_size -= 1
+        self.mini.value.setStyleSheet(f'color:{TEXT};font-size:{value_size}px;font-weight:600;border:0;background:transparent;')
         unit = tr(data.get('subtitle', '剩余额度') if data else ('正在连接' if key in self.busy else '待连接'))
         if weekly and weekly[0]['model'] == '总额度':
             unit = ''
@@ -785,7 +797,7 @@ class Station(QWidget):
         self.mini.dots.setText(' '.join('●' if i == self.active else '·' for i in range(count)) if count <= 6 else f'{self.active + 1} / {count}')
         self.mini.dots.setStyleSheet(f'color:{color};font-size:{px(11)}px;border:0;background:transparent;')
         click_hint = tr('左侧上一页 · 右侧下一页' if self.shape == 'card' else '单击切换')
-        reading = ' · '.join(f'{tr(item["model"])} {number_text(item)}' for item in weekly) if weekly else number_text(data)
+        reading = ' · '.join(f'{tr(item["model"])} {number_text(item)}' for item in weekly) if weekly else value_text
         self.mini.setAccessibleName(tr('{name} {unit} {value}，{hint}，双击展开', name=name, unit=unit, value=reading, hint=click_hint))
         self.mini.setToolTip(self.details_text(key) + '\n\n' + click_hint + tr(' · 双击展开\n拖动调整位置 · 右键菜单 · Enter 展开 · 左右键切换'))
         for i, (row, value, left, right, progress) in zip(self.row_keys, self.rows):

@@ -8,7 +8,9 @@ Quota Station reads remaining quotas. It does not send model prompts, combine in
 
 Install Codex CLI and sign in with a ChatGPT account. Quota Station calls the CLI’s `account/rateLimits/read` endpoint; it does not create a model task. Installing only the Codex desktop app may not provide a callable CLI.
 
-The card prefers the weekly remaining percentage when available. Other windows and reset times remain in the details. If the native CLI executable is not on PATH, set `QUOTA_CODEX_EXECUTABLE` to its full path before launching the app.
+The card normally shows the weekly percentage remaining. When included usage runs out and credits are available, the card and edge bar switch to the credit balance on the next refresh. They switch back when included usage resumes. The details still show the individual windows and reset times.
+
+If the native CLI executable is not on PATH, set `QUOTA_CODEX_EXECUTABLE` to its full path before launching the app.
 
 ## Qoder · Windows
 

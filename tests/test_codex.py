@@ -87,6 +87,58 @@ class ParserTests(unittest.TestCase):
         self.assertIn({"label": "Codex · Credits", "value": "暂不可用"},
                       provider.parse_rate_limits(data)["details"])
 
+    def test_included_usage_flag_takes_priority_over_rounded_percentages(self):
+        data = payload(window(99, 300), window(32))
+        data["rateLimitsByLimitId"]["codex"]["credits"] = {
+            "hasCredits": True, "balance": "1234.56789", "unlimited": False}
+        data["ordinaryUsageAllowed"] = False
+        data["rateLimitResetCredits"] = {"availableCount": 2}
+        result = provider.parse_rate_limits(data, now=700)
+        self.assertEqual((result["balance"], result["unit"]), (1234.56789, "Credits"))
+        self.assertIsNone(result["reset_at"])
+        self.assertEqual(result["updated_at"], 700)
+        self.assertEqual(len(result["details"]), 4)
+        self.assertIn("重置", result["details"][0]["value"])
+        self.assertIn("68%", result["details"][1]["value"])
+        data["ordinaryUsageAllowed"] = True
+        data["rateLimitsByLimitId"]["codex"]["primary"] = window(100, 300)
+        result = provider.parse_rate_limits(data)
+        self.assertEqual((result["balance"], result["unit"]), (68, "%"))
+
+    def test_legacy_credits_only_when_a_plan_limit_is_hit(self):
+        for minutes, used, expected in [(300, 100, "Credits"), (10080, 100, "Credits"),
+                                        (300, 99.9, "%"), (60, 100, "%")]:
+            with self.subTest(minutes=minutes, used=used):
+                data = {"rateLimits": {"primary": window(used, minutes),
+                                       "credits": {"balance": 85.5}}}
+                self.assertEqual(provider.parse_rate_limits(data)["unit"], expected)
+
+    def test_unusable_credits_and_workspace_caps_do_not_replace_quota(self):
+        for credits, extra in [
+            ({"balance": value}, {}) for value in (None, "0", True, "-5", "NaN", "inf", "unknown")
+        ] + [
+            ({"balance": "80", "unlimited": True}, {}),
+            ({"balance": "80", "hasCredits": False}, {}),
+            ({"balance": "80"}, {"spendControlReached": True}),
+            ({"balance": "80"}, {"rateLimitReachedType": "workspace_member_usage_limit_reached"}),
+        ]:
+            with self.subTest(credits=credits, extra=extra):
+                data = payload(window(100, 300), window(20))
+                data["ordinaryUsageAllowed"] = False
+                data["rateLimitsByLimitId"]["codex"].update(extra, credits=credits)
+                result = provider.parse_rate_limits(data)
+                self.assertEqual((result["balance"], result["unit"]), (80, "%"))
+
+    def test_other_buckets_cannot_supply_the_limit_or_the_balance(self):
+        data = payload(window(20))
+        main = data["rateLimitsByLimitId"]["codex"]
+        main["credits"] = {"balance": "25"}
+        data["rateLimitsByLimitId"]["other"] = {"primary": window(100), "credits": {"balance": "80"}}
+        self.assertEqual(provider.parse_rate_limits(data)["unit"], "%")
+        main.pop("credits")
+        data["ordinaryUsageAllowed"] = False
+        self.assertEqual(provider.parse_rate_limits(data)["unit"], "%")
+
 
 class RecordingInput(io.StringIO):
     def __init__(self):

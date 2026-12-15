@@ -11,6 +11,7 @@ import math
 import os
 from pathlib import Path
 import queue
+import re
 import shutil
 import subprocess
 import sys
@@ -48,6 +49,39 @@ def _reset_label(timestamp: float | None) -> str | None:
         return None
 
 
+def _credit_balance(value: Any) -> float | None:
+    # The app-server sends decimal strings. Do not coerce missing values,
+    # booleans or an unlimited account into a numeric balance.
+    if isinstance(value, str):
+        value = value.strip()
+        if not re.fullmatch(r"[0-9]+(?:\.[0-9]+)?", value):
+            return None
+        value = float(value)
+    amount = _number(value)
+    return amount if amount is not None and amount >= 0 else None
+
+
+def _included_usage_exhausted(payload: dict, bucket: dict) -> bool:
+    # A spending cap can block use even with a positive credit balance.
+    reason = bucket.get("rateLimitReachedType")
+    if bucket.get("spendControlReached") or reason not in (None, "rate_limit_reached"):
+        return False
+    allowed = payload.get("ordinaryUsageAllowed")
+    if isinstance(allowed, bool):
+        return not allowed
+    if reason == "rate_limit_reached":
+        return True
+    # Older CLIs lack the permission flag. Only the main Codex plan's
+    # actual five-hour and weekly windows can trigger this fallback.
+    for slot in ("primary", "secondary"):
+        window = bucket.get(slot)
+        if isinstance(window, dict) and window.get("windowDurationMins") in (300, 10080):
+            used = _number(window.get("usedPercent"))
+            if used is not None and used >= 100:
+                return True
+    return False
+
+
 def parse_rate_limits(payload: Any, *, now: float | None = None) -> dict:
     """Convert an account/rateLimits/read result, retaining each returned window."""
     if not isinstance(payload, dict):
@@ -63,6 +97,7 @@ def parse_rate_limits(payload: Any, *, now: float | None = None) -> dict:
 
     windows: list[dict] = []
     details: list[dict[str, str]] = []
+    active_credits = None
     for bucket_key, bucket in buckets:
         if not isinstance(bucket, dict):
             continue
@@ -89,11 +124,14 @@ def parse_rate_limits(payload: Any, *, now: float | None = None) -> dict:
 
         credits = bucket.get("credits")
         if isinstance(credits, dict):
-            balance = credits.get("balance")
+            balance = _credit_balance(credits.get("balance"))
             if credits.get("unlimited") is True:
                 credit_text = "不限量"
-            elif isinstance(balance, (str, int, float)) and not isinstance(balance, bool):
-                credit_text = str(balance)
+            elif balance is not None:
+                credit_text = str(credits["balance"]).strip()
+                if (bucket_id == "codex" and credits.get("hasCredits", True) is True
+                        and balance > 0 and _included_usage_exhausted(payload, bucket)):
+                    active_credits = balance
             else:
                 credit_text = "暂不可用"
             details.append({"label": f"{name} · Credits", "value": credit_text})
@@ -103,6 +141,11 @@ def parse_rate_limits(payload: Any, *, now: float | None = None) -> dict:
         count = _number(resets.get("availableCount"))
         if count is not None:
             details.append({"label": "可用额度重置次数", "value": f"{count:g} 次"})
+    updated_at = time.time() if now is None else now
+    if active_credits is not None:
+        return {"name": "Codex", "balance": active_credits, "unit": "Credits",
+                "subtitle": "积分余额", "reset_at": None,
+                "details": details, "updated_at": updated_at}
     if not windows:
         raise RuntimeError("Codex 暂未提供可用的额度百分比，请确认已登录 ChatGPT 账户后重试。")
 
@@ -112,7 +155,7 @@ def parse_rate_limits(payload: Any, *, now: float | None = None) -> dict:
                                           w["slot"] != "primary"))
     return {"name": "Codex", "balance": primary["remaining"], "unit": "%",
             "subtitle": f"{primary['label']}剩余", "reset_at": primary["reset_at"],
-            "details": details, "updated_at": time.time() if now is None else now}
+            "details": details, "updated_at": updated_at}
 
 
 def _find_executable() -> Path:

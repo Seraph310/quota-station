@@ -76,6 +76,26 @@ def run(application, destination):
             station.set_language('zh-CN')
             assert station.source_picker.done_button.text() == '完成'
             assert station.updater.dialog.action.text() in ('一键升级', '安装桌面版')
+            from providers import codex_provider as codex
+            station.active = station.visible_sources.index(0)
+            limits = {'ordinaryUsageAllowed': False, 'rateLimits': {
+                'primary': {'usedPercent': 100, 'windowDurationMins': 300},
+                'secondary': {'usedPercent': 33, 'windowDurationMins': 10080},
+                'credits': {'hasCredits': True, 'unlimited': False, 'balance': '1234.569'}}}
+            station.receive(0, codex.parse_rate_limits(limits), '')
+            station_app.Station.render(station)
+            application.processEvents()
+            assert station.mini.value.text() == '1,234.57' and station.mini.unit.text() == '积分余额'
+            assert station.rows[station.row_keys.index(0)][4].isHidden()
+            assert station.docking.bar.percent is None
+            assert station.grab().save(str(destination / 'codex-credits.png'))
+            limits['ordinaryUsageAllowed'] = True
+            limits['rateLimits']['primary']['usedPercent'] = 0
+            station.receive(0, codex.parse_rate_limits(limits), '')
+            station_app.Station.render(station)
+            application.processEvents()
+            assert station.mini.value.text() == '67%' and station.mini.unit.text() == '本周剩余'
+            assert station.docking.bar.percent == 67
             if 3 in station.sources:
                 from providers import antigravity_provider as antigravity
                 payload = {'response': {'groups': [
@@ -114,7 +134,8 @@ def run(application, destination):
                       'native_sources': station_app.native_source_keys(), 'state_isolated': True,
                       'provider_imports': modules, 'visible_sources': len(station.visible_sources),
                       'edge_docking': ['left', 'right'], 'languages': ['zh-CN', 'en'],
-                      'live_language_switch': True, 'antigravity_weekly_pair': 3 in station.sources,
+                      'live_language_switch': True, 'codex_credit_switch': True,
+                      'antigravity_weekly_pair': 3 in station.sources,
                       'antigravity_shared_weekly': 3 in station.sources,
                       'antigravity_display_switch': 3 in station.sources}
         finally:
